@@ -1032,11 +1032,62 @@ var errGitHubAppPermissionsNotGranted = errors.New("github app installation has 
 // Repository tokens carry what agent work needs: clone, push branches, open
 // pull requests, and comment on or close issues. Issues write is optional —
 // an installation that never granted it gets the core set instead of losing
-// managed credentials altogether.
+// managed credentials altogether. The CI read permissions are optional the
+// same way: when the installation grants them, the token also carries them so
+// agents can read workflow runs, logs, check runs and commit statuses (#12683).
 var (
 	repositoryTokenPermissions           = map[string]string{"contents": "write", "pull_requests": "write", "metadata": "read"}
 	repositoryTokenPermissionsWithIssues = map[string]string{"contents": "write", "pull_requests": "write", "issues": "write", "metadata": "read"}
 )
+
+// optionalRepositoryTokenPermissions lists the permissions a repository token
+// carries only when the installation grants them, with the lowest level that
+// satisfies each one.
+var optionalRepositoryTokenPermissions = map[string]string{
+	"issues":   "write",
+	"actions":  "read",
+	"checks":   "read",
+	"statuses": "read",
+}
+
+func permissionLevelRank(level string) int {
+	switch level {
+	case "read":
+		return 1
+	case "write":
+		return 2
+	case "admin":
+		return 3
+	}
+	return 0
+}
+
+// fetchInstallationPermissions reads the permissions GitHub granted to an
+// installation (GET /app/installations/{id}, authenticated with the App JWT).
+func fetchInstallationPermissions(ctx context.Context, appJWT string, installationID int64) (map[string]string, error) {
+	client := &http.Client{Timeout: 15 * time.Second}
+	endpoint := fmt.Sprintf("%s/app/installations/%d", strings.TrimRight(githubAPIBase, "/"), installationID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	setGitHubAPIHeaders(req, appJWT)
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get installation: github status %d", res.StatusCode)
+	}
+	var payload struct {
+		Permissions map[string]string `json:"permissions"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, githubAPIResponseLimit)).Decode(&payload); err != nil {
+		return nil, err
+	}
+	return payload.Permissions, nil
+}
 
 // mintWithOptionalIssuesWrite requests a token with issues write first and,
 // when GitHub refuses that set as ungranted, retries with the core set. A
@@ -1049,13 +1100,43 @@ func mintWithOptionalIssuesWrite(mint func(permissions map[string]string) (strin
 	return token, err
 }
 
+// mintRepositoryInstallationToken picks the permission set for a repository
+// token from what the installation grants: the core set plus every optional
+// permission (issues write, and actions, checks and statuses read) the
+// installation has. When the granted permissions cannot be read, it falls back
+// to the issues-write-then-core retry. If GitHub still refuses the chosen set
+// as ungranted (for example because permissions changed in between), it
+// retries once with the core set.
+func mintRepositoryInstallationToken(ctx context.Context, appJWT string, installationID int64, mint func(permissions map[string]string) (string, error)) (string, error) {
+	granted, err := fetchInstallationPermissions(ctx, appJWT, installationID)
+	if err != nil {
+		slog.WarnContext(ctx, "github: read installation permissions failed, falling back to issues-write retry", "error", err)
+		return mintWithOptionalIssuesWrite(mint)
+	}
+	permissions := make(map[string]string, len(repositoryTokenPermissions)+len(optionalRepositoryTokenPermissions))
+	for name, level := range repositoryTokenPermissions {
+		permissions[name] = level
+	}
+	for name, level := range optionalRepositoryTokenPermissions {
+		if permissionLevelRank(granted[name]) >= permissionLevelRank(level) {
+			permissions[name] = level
+		}
+	}
+	token, err := mint(permissions)
+	if errors.Is(err, errGitHubAppPermissionsNotGranted) && len(permissions) > len(repositoryTokenPermissions) {
+		return mint(repositoryTokenPermissions)
+	}
+	return token, err
+}
+
 // createRepositoryInstallationToken creates a 1-hour installation access
 // token locked to a single repository with repositoryTokenPermissions, plus
-// issues write when the installation grants it. The request names the
+// the optional permissions the installation grants (issues write, and
+// actions, checks and statuses read). The request names the
 // repository explicitly, and the response must confirm exactly that
 // repository; anything wider is discarded.
 func createRepositoryInstallationToken(ctx context.Context, appJWT string, installationID int64, owner, repo string) (string, error) {
-	return mintWithOptionalIssuesWrite(func(permissions map[string]string) (string, error) {
+	return mintRepositoryInstallationToken(ctx, appJWT, installationID, func(permissions map[string]string) (string, error) {
 		return requestRepositoryInstallationToken(ctx, appJWT, installationID, owner, repo, permissions)
 	})
 }

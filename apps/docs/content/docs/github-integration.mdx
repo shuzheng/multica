@@ -161,9 +161,9 @@ Repository permissions:
 | Contents | Read and write (required for **Managed Bot identity**; not required for read-only PR linking and CI snapshots) |
 | Pull requests | Read and write (required for **Managed Bot identity**; Read-only suffices for PR linking and CI snapshots) |
 | Issues | Optional. Read and write lets agents using **Managed Bot identity** comment on and close GitHub issues. If the installation lacks this permission, Multica retries the token request without Issues write access. |
-| Checks | Read-only; used to show CI status |
-| Commit statuses | Read-only; used to aggregate legacy-status CI |
-| Actions | Optional, read-only; lets CI status ignore a cancelled run that a newer run of the same workflow replaced on the same commit |
+| Checks | Read-only; used to show CI status. When granted, also passed on to **Managed Bot identity** tokens so agents can read check runs |
+| Commit statuses | Read-only; used to aggregate legacy-status CI. When granted, also passed on to **Managed Bot identity** tokens so agents can read commit statuses |
+| Actions | Optional, read-only; lets CI status ignore a cancelled run that a newer run of the same workflow replaced on the same commit. When granted, also passed on to **Managed Bot identity** tokens so agents can read workflow runs, jobs, and logs. Without Checks, Commit statuses, and Actions read, agents using **Managed Bot identity** cannot read CI |
 
 Subscribe to these events:
 

@@ -161,9 +161,9 @@ Permissões de repositório:
 | Contents | Leitura e escrita (Read and write; obrigatória para **Identidade Bot gerenciada**; não é necessária apenas para vínculo de PRs e snapshots de CI) |
 | Pull requests | Leitura e escrita (Read and write; obrigatória para **Identidade Bot gerenciada**; somente leitura basta para vínculo de PRs e snapshots de CI) |
 | Issues | Opcional. A permissão de leitura e escrita (Read and write) permite que agentes com **Identidade Bot gerenciada** comentem e fechem issues do GitHub. Se a instalação não tiver essa permissão, o Multica solicita o token novamente sem pedir acesso de escrita a Issues. |
-| Checks | Somente leitura (Read-only); usada para exibir o status de CI |
-| Commit statuses | Somente leitura (Read-only); usada para agregar CI de status legado |
-| Actions | Opcional, somente leitura (Read-only); permite que o status de CI ignore uma execução cancelada substituída por uma execução mais recente do mesmo workflow no mesmo commit |
+| Checks | Somente leitura (Read-only); usada para exibir o status de CI. Quando concedida, também é repassada aos tokens de **Identidade Bot gerenciada**, para que os agentes possam ler check runs |
+| Commit statuses | Somente leitura (Read-only); usada para agregar CI de status legado. Quando concedida, também é repassada aos tokens de **Identidade Bot gerenciada**, para que os agentes possam ler os status de commit |
+| Actions | Opcional, somente leitura (Read-only); permite que o status de CI ignore uma execução cancelada substituída por uma execução mais recente do mesmo workflow no mesmo commit. Quando concedida, também é repassada aos tokens de **Identidade Bot gerenciada**, para que os agentes possam ler execuções de workflow, jobs e logs. Sem leitura de Checks, Commit statuses e Actions, agentes com **Identidade Bot gerenciada** não conseguem ler a CI |
 
 Assine os seguintes eventos:
 

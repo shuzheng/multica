@@ -206,6 +206,12 @@ func TestGitHubBotIdentity_UsesBotUserIDNotAppID(t *testing.T) {
 
 func TestCreateRepositoriesInstallationToken_MultiRepo(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			// Installation lookup is unavailable here, so minting falls back
+			// to the issues-write-then-core retry.
+			http.NotFound(w, r)
+			return
+		}
 		var req struct {
 			Repositories []string `json:"repositories"`
 		}
@@ -238,6 +244,12 @@ func TestCreateRepositoriesInstallationToken_MultiRepo(t *testing.T) {
 func TestCreateRepositoriesInstallationToken_FallsBackWithoutIssuesWrite(t *testing.T) {
 	var requested []map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			// Installation lookup is unavailable here, so minting falls back
+			// to the issues-write-then-core retry.
+			http.NotFound(w, r)
+			return
+		}
 		var req struct {
 			Permissions map[string]string `json:"permissions"`
 		}

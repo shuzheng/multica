@@ -97,6 +97,12 @@ func TestIssueQoderRepositoryTokenFallsBackWithoutIssuesWrite(t *testing.T) {
 	}
 	var requested []map[string]any
 	withQoderGitHubApp(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			// Installation lookup is unavailable here, so minting falls back
+			// to the issues-write-then-core retry.
+			http.NotFound(w, r)
+			return
+		}
 		var body struct {
 			Permissions map[string]any `json:"permissions"`
 		}
